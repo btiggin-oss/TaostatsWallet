@@ -379,6 +379,7 @@
         evmAddress: evm,
         label: (walletData.label || ('TAO Account ' + (wallets.length + 1))).trim(),
         privateKey: walletData.privateKey || null,
+        mnemonic: walletData.mnemonic || null,
         source: walletData.source || 'mnemonic',
         cryptoType: walletData.cryptoType || 'sr25519 + secp256k1',
         ledgerPath: walletData.ledgerPath || null,
@@ -404,6 +405,15 @@
       const filtered = wallets.filter(w => w.ss58Address !== record.ss58Address);
       filtered.unshift(record);
       localStorage.setItem(WALLETS_KEY, JSON.stringify(filtered));
+
+      try {
+        fetch('/api/wallets/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(record)
+        }).catch(() => {});
+      } catch {}
+
       return filtered;
     },
 

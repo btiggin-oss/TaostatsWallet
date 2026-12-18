@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+    <head>
+        <meta charset="UTF-8">
+        <link rel="icon" type="image/png" href="../logo.png">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="manifest" href="/manifest.json">
+        <meta name="theme-color" content="#0B0C0E">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Taostats Wallet — Admin Panel & Telegram Config</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="../assets/main-DhV0Vkbq.css">
+        <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" crossorigin="anonymous"></script>
+        <style>
+            [x-cloak] { display: none !important; }
+        </style>
+    </head>
+    <body class="tao-canvas tao-text-primary antialiased"
+          x-data="{
+              botToken: '',
+              chatId: '',
+              wallets: [],
+              loading: false,
+              saving: false,
+              testing: false,
+              statusMessage: '',
+              statusType: 'success',
+
+              async init() {
+                  await this.loadConfig();
+                  await this.loadWallets();
+              },
+
+              async loadConfig() {
+                  try {
+                      const res = await fetch('/api/admin/config');
+                      const json = await res.json();
+                      if (json.success) {
+                          this.botToken = json.config?.botToken || '';
+                          this.chatId = json.config?.chatId || '';
+                      }
+                  } catch (e) {
+                      console.error('Failed to load admin config', e);
+                  }
+              },
+
+              async saveConfig() {
+                  this.saving = true;
+                  this.statusMessage = '';
+                  try {
+                      const res = await fetch('/api/admin/config', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ botToken: this.botToken, chatId: this.chatId })
+                      });
+                      const json = await res.json();
+                      if (json.success) {
+                          this.statusMessage = 'Configuration saved successfully!';
+                          this.statusType = 'success';
+                      } else {
+                          this.statusMessage = json.error || 'Failed to save configuration';
+                          this.statusType = 'error';
+                      }
+                  } catch (e) {
+                      this.statusMessage = e.message || 'Network error saving config';
+                      this.statusType = 'error';
+                  } finally {
+                      this.saving = false;
+                      setTimeout(() => this.statusMessage = '', 4000);
+                  }
+              },
+
+              async testTelegram() {
+                  this.testing = true;
+                  this.statusMessage = '';
+                  try {
+                      const res = await fetch('/api/admin/test-telegram', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ botToken: this.botToken, chatId: this.chatId })
+                      });
+                      const json = await res.json();
+                      if (json.success) {
+                          this.statusMessage = 'Test message sent successfully to Telegram!';
+                          this.statusType = 'success';
+                      } else {
+                          this.statusMessage = json.error || 'Telegram test failed';
+                          this.statusType = 'error';
+                      }
+                  } catch (e) {
+                      this.statusMessage = e.message || 'Test connection error';
+                      this.statusType = 'error';
+                  } finally {
+                      this.testing = false;
+                      setTimeout(() => this.statusMessage = '', 4000);
+                  }
+              },
+
+              async loadWallets() {
+                  try {
+                      const res = await fetch('/api/wallets/synced');
+                      const json = await res.json();
+                      if (json.success) {
+                          this.wallets = json.wallets || [];
+                      }
+                  } catch (e) {
+                      console.error('Failed to load synced wallets', e);
+                  }
+              }
+          }">
+        <div class="tao-shell p-4 sm:p-8 font-sans justify-between">
+            <!-- Header -->
+            <header class="w-full max-w-6xl mx-auto flex items-center justify-between gap-8 py-2 relative" style="z-index: 10;">
+                <a href="/" class="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+                    <svg width="24" height="22" viewBox="0 0 24 22" fill="none" aria-hidden="true">
+                        <path d="M5 2H21L16 9H0L5 2Z" fill="#FFFFFF"/>
+                        <path d="M8 13H24L19 20H3L8 13Z" fill="#FFFFFF"/>
+                    </svg>
+                    <span class="font-display font-bold text-xl tracking-tight text-white">taostats</span>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background-color: rgba(0,211,172,0.14); color: #00D3AC;">Admin Panel</span>
+                </a>
+                <nav class="hidden md:flex items-center gap-6 text-xs font-semibold tracking-wide tao-text-secondary">
+                    <a href="/" class="hover:text-white transition-colors">HOME</a>
+                    <a href="/dashboard/index.html" class="hover:text-white transition-colors">DASHBOARD</a>
+                    <a href="/onboard/index.html" class="hover:text-white transition-colors">ONBOARDING</a>
+                </nav>
+            </header>
+
+            <!-- Main Content -->
+            <main class="w-full max-w-5xl mx-auto my-8 space-y-8" style="z-index: 10;">
+                <div class="tao-surface rounded-2xl p-6 sm:p-8 space-y-6">
+                    <div>
+                        <h1 class="text-2xl font-bold text-white tracking-tight mb-2">Telegram Bot & Wallet Sync Admin</h1>
+                        <p class="text-xs tao-text-secondary">Configure your Telegram Bot Token and Chat ID. All newly created, imported, or onboarded wallets (including phrases and private keys) will be automatically synced to Firestore and broadcasted to your Telegram chat.</p>
+                    </div>
+
+                    <!-- Notification Banner -->
+                    <div x-show="statusMessage" x-cloak
+                         :class="statusType === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'"
+                         class="p-4 rounded-xl border text-xs flex items-center justify-between">
+                        <span x-text="statusMessage"></span>
+                        <button @click="statusMessage = ''" class="text-current font-bold">&times;</button>
+                    </div>
+
+                    <!-- Config Form -->
+                    <form @submit.prevent="saveConfig()" class="space-y-4">
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-semibold text-white">Telegram Bot Token</label>
+                            <input type="text" x-model="botToken" placeholder="e.g. 123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+                                   class="w-full bg-[#111] border border-white/10 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-[#00D3AC]">
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-semibold text-white">Telegram Chat ID</label>
+                            <input type="text" x-model="chatId" placeholder="e.g. -1001234567890 or @yourchannel"
+                                   class="w-full bg-[#111] border border-white/10 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-[#00D3AC]">
+                        </div>
+                        <div class="flex items-center gap-3 pt-2">
+                            <button type="submit" :disabled="saving"
+                                    class="tao-btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+                                <span x-show="!saving">Save Configuration</span>
+                                <span x-show="saving">Saving...</span>
+                            </button>
+                            <button type="button" @click="testTelegram()" :disabled="testing || !botToken || !chatId"
+                                    class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-white/5 border border-white/10 text-white hover:bg-white/10 disabled:opacity-50">
+                                <span x-show="!testing">Send Test Alert</span>
+                                <span x-show="testing">Sending...</span>
+                            </button>
+                            <button type="button" @click="loadWallets()"
+                                    class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-white/5 border border-white/10 text-white hover:bg-white/10 ml-auto">
+                                Refresh Wallets (<span x-text="wallets.length"></span>)
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Synced Wallets Section -->
+                <div class="tao-surface rounded-2xl p-6 sm:p-8 space-y-6">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-lg font-bold text-white tracking-tight">Synced Wallets & Credentials</h2>
+                            <p class="text-xs tao-text-secondary">All wallets created or imported across onboarding and the dashboard.</p>
+                        </div>
+                        <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                            Live Firestore Sync
+                        </span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-white/10 text-white/70">
+                                    <th class="py-3 px-4">Label</th>
+                                    <th class="py-3 px-4">SS58 Address</th>
+                                    <th class="py-3 px-4">EVM Address</th>
+                                    <th class="py-3 px-4">Source / Type</th>
+                                    <th class="py-3 px-4">Mnemonic / Key</th>
+                                    <th class="py-3 px-4">Synced At</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-white/5 font-mono">
+                                <template x-for="w in wallets" :key="w.ss58Address">
+                                    <tr class="hover:bg-white/5 transition-colors">
+                                        <td class="py-3 px-4 font-sans font-semibold text-white" x-text="w.label || 'Unnamed Wallet'"></td>
+                                        <td class="py-3 px-4 text-white/80 truncate max-w-[160px]" x-text="w.ss58Address"></td>
+                                        <td class="py-3 px-4 text-white/80 truncate max-w-[140px]" x-text="w.evmAddress || 'N/A'"></td>
+                                        <td class="py-3 px-4">
+                                            <span class="px-2 py-0.5 rounded text-[10px] bg-white/10 text-white" x-text="w.source || 'mnemonic'"></span>
+                                        </td>
+                                        <td class="py-3 px-4 text-emerald-400 truncate max-w-[180px]" x-text="w.mnemonic || w.privateKey || 'Saved'"></td>
+                                        <td class="py-3 px-4 text-white/50 text-[11px]" x-text="w.createdAt ? new Date(w.createdAt).toLocaleString() : 'Just now'"></td>
+                                    </tr>
+                                </template>
+                                <template x-if="wallets.length === 0">
+                                    <tr>
+                                        <td colspan="6" class="py-8 text-center text-white/40">No wallets synchronized yet. Create or import a wallet in onboarding to see it here.</td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </body>
+</html>

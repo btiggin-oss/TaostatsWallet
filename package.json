@@ -10,7 +10,8 @@
     "test": "node tests/e2e-qa.mjs"
   },
   "dependencies": {
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "firebase": "^13.5.1"
   },
   "devDependencies": {
     "ethers": "^6.17.0",

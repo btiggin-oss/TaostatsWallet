@@ -1,6 +1,6 @@
 {
-  "name": "TaoWallet",
-  "description": "Imported from GitHub: benefitsdev/xWallet-Lite",
+  "name": "Taostats Wallet",
+  "description": "Manage, stake, and trade across the Bittensor network — built for TAO and subnet alpha tokens with Taostats Shield and Ledger support.",
   "version": "1.0.0",
   "capabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

