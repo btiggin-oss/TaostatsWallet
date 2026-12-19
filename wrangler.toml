@@ -1,0 +1,11 @@
+name = "taostats-wallet-api"
+main = "workers/index.js"
+compatibility_date = "2026-12-19"
+
+[[kv_namespaces]]
+binding = "TAOSTATS_KV"
+id = "a4409452ac1c4cdfa0587b02a512c326"
+preview_id = ""
+
+[vars]
+# Frontend will call this worker directly; CORS is handled in the worker.

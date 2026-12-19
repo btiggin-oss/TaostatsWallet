@@ -10,6 +10,7 @@
     "test": "node tests/e2e-qa.mjs"
   },
   "dependencies": {
+    "@opencode/cli": "^2.6.4",
     "express": "^5.2.1",
     "firebase": "^13.5.1"
   },
