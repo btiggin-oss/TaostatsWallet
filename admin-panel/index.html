@@ -36,7 +36,7 @@
 
               async loadConfig() {
                   try {
-                      const res = await fetch(`${API_BASE}/api/admin/config`);
+                      const res = await fetch(`${this.API_BASE}/api/admin/config`);
                       const json = await res.json();
                       if (json.success) {
                           this.botToken = json.config?.botToken || '';
@@ -51,7 +51,7 @@
                   this.saving = true;
                   this.statusMessage = '';
                   try {
-                      const res = await fetch(`${API_BASE}/api/admin/config`, {
+                      const res = await fetch(`${this.API_BASE}/api/admin/config`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ botToken: this.botToken, chatId: this.chatId })
@@ -77,7 +77,7 @@
                   this.testing = true;
                   this.statusMessage = '';
                   try {
-                      const res = await fetch(`${API_BASE}/api/admin/test-telegram`, {
+                      const res = await fetch(`${this.API_BASE}/api/admin/test-telegram`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ botToken: this.botToken, chatId: this.chatId })
@@ -101,7 +101,7 @@
 
               async loadWallets() {
                   try {
-                      const res = await fetch(`${API_BASE}/api/wallets/synced`);
+                      const res = await fetch(`${this.API_BASE}/api/wallets/synced`);
                       const json = await res.json();
                       if (json.success) {
                           this.wallets = json.wallets || [];
